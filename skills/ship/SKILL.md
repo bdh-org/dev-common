@@ -31,7 +31,7 @@ Run this workflow in the current repo working directory. Adapt to whatever state
 - Use a clear, concise PR title; the body carries no `Generated with Claude Code` footer
 
 ### 6. Squash merge
-- Merge with `gh pr merge --squash --delete-branch`
+- Merge with `gh pr merge <n> --squash --delete-branch --subject "<title> (#<n>)" --body ""` -- an explicit body, or GitHub appends a `Co-authored-by:` trailer (bdh-org/dev-common#389)
 - This deletes the remote branch automatically
 
 ### 7. Cleanup
