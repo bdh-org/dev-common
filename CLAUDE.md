@@ -47,6 +47,12 @@ headless agent loads this file too. **Strip it from an OPEN PR** when you see on
 mutable text); leave merged PRs alone. The `<sub>filed from the &lt;repo&gt; devcontainer</sub>`
 line is different and stays.
 
+**Squash-merge with an explicit body** — `gh pr merge <n> --squash --body ""` (or the PR's own
+text) — **never GitHub's default body.** The default appends a `Co-authored-by:` trailer for every
+other author in the PR, and the headless agent's `merge main and re-bump` commits make `bdh-org-coder[bot]`
+one (bdh-org/dev-common#389). The rule above cannot reach a trailer GitHub writes at merge.
+Forward-looking only.
+
 ## Spelling: American English, never British
 Everything you write -- page text, docs, comments, issues, PRs, chat -- uses American spelling:
 annualized, modeled, color, behavior, catalog, favorable, analyze, labeled
