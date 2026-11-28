@@ -130,6 +130,14 @@ remaining steps run on a host, the PR adding the tooling must NOT carry a closin
 — use `Refs #N`, and let the operator issue close when the host changed. Anything delivered by
 `rsync`, `make` or a provisioning script is inert until run.
 
+**A one-off repair to production data ships as a merged, manually triggered DAG, never as a
+command for the operator to type on the production host** (bdh-org/dev-common#367). It gets a
+dry-run task first and runs in the same pool as the regular writer, so it keeps the review, the
+lock and the run log. The operator presses the trigger in the Airflow web page; a session hands
+over the DAG's name, not a shell command, and the DAG stays off the session allowlist because
+origination is the operator's line (bdh-org/home-infra#1584). Reversal case: Airflow itself is
+what is broken.
+
 ### …but a comment does NOT retire the body
 **When the remaining action changes, EDIT THE BODY** so it carries only what is left — the body
 outranks its comments for anyone opening the issue cold, **including another session**, which
