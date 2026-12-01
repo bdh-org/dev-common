@@ -36,8 +36,10 @@ check "gate is prefiltered on /agent before any runner starts" \
 
 guard="$(job "$GUARD_WF" version-bumped)"
 check "version-guard.yml has its version-bumped job" test -n "$guard"
-check "version-bumped runs on forge, not a hosted runner" \
-  grep -qE '^    runs-on: \[self-hosted, forge\]$' <<<"$guard"
+# heavy-ci is the label the forge AND twix runners carry (dev-common#393); either way it is a
+# self-hosted runner, which is the point: a hosted runner is billed per minute (home-infra#1786).
+check "version-bumped runs on a self-hosted runner (forge or heavy-ci), not a hosted one" \
+  grep -qE '^    runs-on: \[self-hosted, (forge|heavy-ci)\]$' <<<"$guard"
 
 # 3. Every other job runs on forge. A hosted runner is allowed only where it is
 #    deliberate and cheap, and each exception is named here with its reason:
