@@ -533,6 +533,13 @@ jobs:
           # Tagged with the SHA and NOTHING else. :latest is moved by the push
           # step, and only from main -- tagging it here would put the name on a
           # branch build's image even when the push below declines to move it.
+          # The compose stub travels IN the image as a label, so a deploy on a host with no
+          # git credential can refresh its sibling copy of it (home-infra#2110). A stub is
+          # under 2 KB; no per-repo Dockerfile change. Absent stub -> no label.
+          if [ -f docker-compose.stub.yml ]; then
+            args+=(--label "arpa.home.compose-stub-b64=$(base64 -w0 docker-compose.stub.yml)")
+            echo "label arpa.home.compose-stub-b64 ($(wc -c < docker-compose.stub.yml) bytes of stub)"
+          fi
           docker build -f "$DOCKERFILE" ${args[@]+"${args[@]}"} -t "$IMAGE:$GITHUB_SHA" .
 
       - name: Push
