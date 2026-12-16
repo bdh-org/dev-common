@@ -118,12 +118,31 @@ if [[ -z "${CLAUDE_PROD_HOST:-}" ]] && ! getent hosts "$HOST" >/dev/null 2>&1; t
   exit 2
 fi
 
+# ssh JOINS the command arguments it is given with spaces into one string, and
+# the server-side wrapper re-splits that string with shlex.split -- so passing
+# "$@" loses exactly one level of quoting in transit. `claude-prod airflow
+# trigger <dag> --conf '<json>'` arrived with its double quotes stripped
+# (bdh-org/home-infra#2214). That is worse than a refusal: a conf with a space
+# inside a string value changes MEANING silently, and a too-loose test conf
+# triggered a real run of tensorfold_decompose with no tensor id.
+#
+# So quote each argument here with the POSIX rules shlex.split reads back
+# exactly. shlex.quote leaves a token of only [A-Za-z0-9_@%+=:,./-] untouched,
+# so every existing verb, flag and container name goes over the wire
+# byte-identical to before.
+#   - NOT bash's `printf %q`: for a control character it emits bash's $'...'
+#     form, which shlex.split does not parse.
+#   - `-I` (isolated) is load-bearing, not hygiene: the shim is invoked from the
+#     user's workspace, and a plain `python3 -c` puts the cwd on sys.path, where
+#     a repo's own shlex.py would shadow the stdlib and rewrite the command.
+args="$(python3 -I -c 'import shlex,sys; print(" ".join(map(shlex.quote, sys.argv[1:])))' "$@")"
+
 exec ssh \
   -i "$KEY" \
   -o IdentitiesOnly=yes \
   -o StrictHostKeyChecking=accept-new \
   -o BatchMode=yes \
-  "claude@${HOST}" "$@"
+  "claude@${HOST}" "$args"
 CLAUDE_PROD_EOF
 sudo chmod 0755 /usr/local/bin/claude-prod
 echo "    claude-prod shim installed at /usr/local/bin/claude-prod"
@@ -170,12 +189,18 @@ if [[ -z "${CLAUDE_DEV_HOST:-}" ]] && ! getent hosts "$HOST" >/dev/null 2>&1; th
   exit 2
 fi
 
+# Same as claude-prod above, and for the same reason: ssh joins these arguments
+# into one string that the server-side wrapper re-splits with shlex.split, so
+# quote each one with the rules that round-trip through it. Plain tokens are
+# unchanged, `-I` keeps a workspace shlex.py from shadowing the stdlib.
+args="$(python3 -I -c 'import shlex,sys; print(" ".join(map(shlex.quote, sys.argv[1:])))' "$@")"
+
 exec ssh \
   -i "$KEY" \
   -o IdentitiesOnly=yes \
   -o StrictHostKeyChecking=accept-new \
   -o BatchMode=yes \
-  "claude@${HOST}" "$@"
+  "claude@${HOST}" "$args"
 CLAUDE_DEV_EOF
 sudo chmod 0755 /usr/local/bin/claude-dev
 echo "    claude-dev shim installed at /usr/local/bin/claude-dev"
