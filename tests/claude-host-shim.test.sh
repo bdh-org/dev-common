@@ -94,11 +94,21 @@ STUB
 cat > "$D/bin/ssh" <<'STUB'
 #!/usr/bin/env bash
 echo "STUB-SSH-REACHED args: $*"
+# Also record the REMOTE COMMAND -- ssh's last argument -- byte-exactly. The
+# echo above flattens argument boundaries, and the boundaries are the whole
+# subject of the quoting cases. The `if` keeps the stub's exit status at 0 for
+# the cases that ask for no recording.
+if [ -n "${SSH_REMOTE_CMD_FILE:-}" ]; then
+  printf '%s' "${@: -1}" > "$SSH_REMOTE_CMD_FILE"
+fi
 STUB
 chmod +x "$D/bin/getent" "$D/bin/ssh"
 
 export RESOLVABLE="$D/resolvable"
 : > "$RESOLVABLE"
+
+REMOTE_CMD="$D/remote-cmd"
+: > "$REMOTE_CMD"
 
 # a readable key, so the key guard never masks what we are testing
 FAKE_HOME="$D/home"
@@ -106,14 +116,25 @@ mkdir -p "$FAKE_HOME/.config/ai/claude/credentials"
 echo "not-a-real-key" > "$FAKE_HOME/.config/ai/claude/credentials/prod-readonly"
 echo "not-a-real-key" > "$FAKE_HOME/.config/ai/claude/credentials/dev-readonly"
 
-run() {  # shim env... -- args...   ; sets $o and $RC in the CALLER.
+run() {  # shim env... [-- args...]   ; sets $o and $RC in the CALLER.
   local shim="$1"; shift
+  # Everything up to `--` is environment, everything after it is the shim's own
+  # argv; with no `--` at all the verb is `docker-ps`, as every host-diagnosis
+  # case below wants.
+  local -a envs=() argv=()
+  while [ "$#" -gt 0 ]; do
+    if [ "$1" = "--" ]; then shift; argv=("$@"); break; fi
+    envs+=("$1"); shift
+  done
+  [ "${#argv[@]}" -gt 0 ] || argv=(docker-ps)
+  : > "$REMOTE_CMD"
   # Deliberately not o="$(...)": a command substitution is a subshell, so an RC
   # assigned inside it never reaches the test.
-  # "$@" FIRST: env's -u option must precede the variable assignments, and a
-  # `-u` placed after them is taken as the command name (rc=127, not rc=2).
-  env "$@" PATH="$D/bin:$PATH" HOME="$FAKE_HOME" RESOLVABLE="$RESOLVABLE" \
-    bash "$D/$shim" docker-ps > "$D/out.txt" 2>&1
+  # The env args FIRST: env's -u option must precede the variable assignments,
+  # and a `-u` placed after them is taken as the command name (rc=127, not 2).
+  env "${envs[@]}" PATH="$D/bin:$PATH" HOME="$FAKE_HOME" RESOLVABLE="$RESOLVABLE" \
+    SSH_REMOTE_CMD_FILE="$REMOTE_CMD" \
+    bash "$D/$shim" "${argv[@]}" > "$D/out.txt" 2>&1
   RC=$?
   o="$(cat "$D/out.txt")"
 }
@@ -172,6 +193,78 @@ CASE="claude-dev, CLAUDE_DEV_HOST set"
 run claude-dev CLAUDE_DEV_HOST=some-dev-host
 check_rc "$RC" 0 "does not second-guess an explicit setting"
 check_contains "$o" "claude@some-dev-host" "uses the host it was given"
+
+# === 6. each argument survives the trip through shlex.split ================
+# ssh joins its command arguments with spaces into SSH_ORIGINAL_COMMAND and the
+# server-side wrapper re-splits that string shell-style, so a shim that passes
+# "$@" loses one level of quoting. `--conf '<json>'` arrived with its double
+# quotes stripped (bdh-org/dev-common#396, bdh-org/home-infra#2214) -- worse
+# than a refusal, because a conf with a space inside a string value changes
+# MEANING silently; a too-loose test conf triggered a real DAG run.
+#
+# The contract: whatever argv the shim is handed, the tokens shlex.split hands
+# the server are IDENTICAL to it. Nothing below re-implements the quoting --
+# the shim quotes, the real shlex.split un-quotes, and the two are compared.
+split_back() {  # command-string -> one token per line
+  python3 -I -c 'import shlex, sys
+for tok in shlex.split(sys.argv[1]):
+    print(tok)' "$1"
+}
+
+check_round_trip() {  # label, then the argv that was sent
+  local label="$1"; shift
+  # Safe one-per-line, as no argument in these cases contains a newline.
+  printf '%s\n' "$@" > "$D/want.txt"
+  if ! split_back "$(cat "$REMOTE_CMD")" > "$D/got.txt" 2>"$D/err.txt"; then
+    bad "$label -- shlex.split REFUSED the command the shim built:"
+    printf '%s\n' "$(cat "$D/err.txt")" | sed 's/^/       | /'
+    return
+  fi
+  if diff -u "$D/want.txt" "$D/got.txt" > "$D/diff.txt"; then
+    ok "$label"
+  else
+    bad "$label -- the server would receive different arguments:"
+    printf '%s\n' "$(cat "$D/diff.txt")" | sed 's/^/       | /'
+    printf '       | on the wire: %s\n' "$(cat "$REMOTE_CMD")"
+  fi
+}
+
+CASE="claude-prod, a --conf JSON reaches shlex.split unchanged"
+# Spaces inside a value, double quotes, and an apostrophe -- the three things a
+# naive join, a bare word-split and a single-quote wrapper each get wrong.
+CONF='{"tensor_id": "a b", "note": "it'\''s \"quoted\""}'
+run claude-prod CLAUDE_PROD_HOST=some-prod-host \
+  -- airflow trigger tensorfold_decompose --conf "$CONF"
+check_rc "$RC" 0 "reaches ssh"
+check_round_trip "every argument arrives byte-identical" \
+  airflow trigger tensorfold_decompose --conf "$CONF"
+
+CASE="claude-prod, plain verbs are not re-quoted"
+# The compatibility half: shlex.quote leaves [A-Za-z0-9_@%+=:,./-] alone, so
+# every call that works today goes over the wire byte-for-byte as before. If
+# this breaks, so does every verb the server-side allowlist matches.
+run claude-prod CLAUDE_PROD_HOST=some-prod-host -- docker-logs hog --tail 200
+check_rc "$RC" 0 "reaches ssh"
+sent="$(cat "$REMOTE_CMD")"
+if [ "$sent" = "docker-logs hog --tail 200" ]; then
+  ok "sends 'docker-logs hog --tail 200' unchanged"
+else
+  bad "quoted a plain verb -- sent: $sent"
+fi
+
+CASE="claude-prod, a run_id with spaces (the other allowlisted verb that takes one)"
+run claude-prod CLAUDE_PROD_HOST=some-prod-host \
+  -- airflow task-states tensorfold_decompose 'manual__2026-12-15 10:00:00+00:00'
+check_rc "$RC" 0 "reaches ssh"
+check_round_trip "the run_id stays ONE argument" \
+  airflow task-states tensorfold_decompose 'manual__2026-12-15 10:00:00+00:00'
+
+CASE="claude-dev carries the identical quoting contract"
+run claude-dev CLAUDE_DEV_HOST=some-dev-host \
+  -- airflow trigger tensorfold_decompose --conf "$CONF"
+check_rc "$RC" 0 "reaches ssh"
+check_round_trip "every argument arrives byte-identical" \
+  airflow trigger tensorfold_decompose --conf "$CONF"
 
 # --- report ---------------------------------------------------------------
 echo
