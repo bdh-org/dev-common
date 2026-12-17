@@ -52,6 +52,8 @@ case "$url" in
 esac
 STUBEOF
 chmod +x "$STUB/curl"
+# A caller's GH_APP_CONF (the sweeper sets one) would point the minter past the stub conf.
+unset GH_APP_CONF
 export PATH="$STUB:$PATH" CRED_DIR="$CRED" STUB_STATE="$TMP" GH_API="https://stub"
 
 fail=0; pass=0
