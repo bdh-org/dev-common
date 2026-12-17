@@ -16,7 +16,7 @@ name: agent-issue-to-pr (reusable)
 #
 # Then claude-code-action@v1 runs headless on the forge
 # self-hosted runner, implements the issue, self-gates, and opens a PR that links the
-# issue. Identity: Claude OAuth from Vault (kv/ai/coder/anthropic via coder-ai);
+# issue. Identity: Claude OAuth from OpenBao (kv/ai/coder/anthropic via coder-ai);
 # GitHub ops (checkout/push/PR/merge) on a per-run bdh-org-coder App token
 # (home-infra#91). An App-token merge still triggers the registry-image deploy.
 #
@@ -72,7 +72,7 @@ on:
         description: >
           Gate plumbing flavor; meaningful only when gate_cmd is non-empty.
           "svcdev" (default): deploy+smoke via the claude-dev SSH identity --
-          fetches the claude-dev key from Vault. "dagparse": heller-style
+          fetches the claude-dev key from OpenBao. "dagparse": heller-style
           DagBag-parse -- NO claude-dev key; instead a pre-agent registry docker
           login (persisted credential, the agent never holds REGISTRY_RUNNER_PW)
           and DOCKER_HOST exported for the gate's docker runs (dev-common#116).
@@ -349,13 +349,13 @@ jobs:
               echo "::error::  ${path}: ${why} -- url ${url:-unknown}, org ${org:-unknown}"
             done <<< "$bad"
             echo "If the org is right, check that the bdh-org-coder App is installed there" >&2
-            echo "(Vault kv/ai/coder/github-app needs an install_<org> field for it)." >&2
+            echo "(OpenBao kv/ai/coder/github-app needs an install_<org> field for it)." >&2
             exit 1
           fi
           git submodule status --recursive | sed 's/^/  /'
           echo "submodule hydration OK"
 
-      - name: Fetch Claude OAuth token from Vault (coder-ai)
+      - name: Fetch Claude OAuth token from OpenBao (coder-ai)
         id: vault
         env:
           VAULT_ADDR: ${{ vars.VAULT_ADDR }}
@@ -363,7 +363,7 @@ jobs:
 
       # claude-dev SSH key for the in-turn self-gate + the post-step gate (svcdev
       # flavor only -- the dagparse gate never SSHes to the dev tier).
-      - name: Fetch claude-dev SSH key from Vault
+      - name: Fetch claude-dev SSH key from OpenBao
         id: devkey
         if: inputs.gate_cmd != '' && inputs.gate_kind != 'dagparse'
         env:
@@ -378,11 +378,11 @@ jobs:
       # the registry BEFORE the agent -- the login persists (run-scoped
       # DOCKER_CONFIG, home-infra#154) for the whole job, so the agent's self-gate
       # can pull WITHOUT ever holding the credential. The password comes from
-      # VAULT (kv/ci/deploy via deploy-ci -- the same source every ci-build.yml
+      # OPENBAO (kv/ci/deploy via deploy-ci -- the same source every ci-build.yml
       # uses), NOT a GitHub secret: org secrets resolve EMPTY through a cross-org
       # `secrets: inherit` reusable call (dev-common#118, caught by heller's
       # first live validation run).
-      - name: Fetch registry credential from Vault (deploy-ci)
+      - name: Fetch registry credential from OpenBao (deploy-ci)
         id: regpw
         if: inputs.gate_cmd != '' && inputs.gate_kind == 'dagparse'
         env:
@@ -860,7 +860,7 @@ jobs:
       # token minted before it may be dead by the time the steps below comment,
       # edit the PR and auto-merge -- the same "Bad credentials" as
       # bdh-org/dev-common#257, one step later. Mint again for them.
-      # continue-on-error with a fallback in each consumer: if Vault cannot mint
+      # continue-on-error with a fallback in each consumer: if OpenBao cannot mint
       # here, the older token is still worth trying, and this step must not turn a
       # finished run red on its own.
       - name: Mint a fresh coder App token for the post-agent steps
@@ -1161,7 +1161,7 @@ jobs:
       #
       # Runs whenever the agent ran, pass or fail -- a max-turns death is already red, but
       # the outcome should still reach the issue. Skipped only when the agent never ran at
-      # all (Vault/checkout failure upstream).
+      # all (OpenBao/checkout failure upstream).
       - name: Report the run's outcome (PR check + issue comment)
         # `|| failure()` is load-bearing, and its absence cost six days once.
         #

@@ -31,7 +31,7 @@ name: ci-build
 #           sudo -u svc-roy /srv/svc-roy/state/roy/deploy-roy.sh "$GITHUB_SHA"
 #
 # `secrets: inherit` costs nothing today -- the registry and deploy credentials
-# come from Vault via the runner's own AppRole, and VAULT_ADDR / DEPLOY_HOST are
+# come from OpenBao via the runner's own AppRole, and VAULT_ADDR / DEPLOY_HOST are
 # repo VARIABLES, which a called workflow reads from the caller without being
 # passed anything. It is in the example so that a deploy_command which does need
 # a caller secret works without a wrapper change, and so every wrapper looks the
@@ -154,7 +154,7 @@ on:
         default: ""
       deploy_ssh_key:
         description: >
-          Fetch the deploy@ SSH key from Vault for the deploy job and expose it as
+          Fetch the deploy@ SSH key from OpenBao for the deploy job and expose it as
           `$DEPLOY_KEY`. True for a CROSS-HOST deploy (ssh deploy@minerva), false
           for a deploy that runs on the runner itself through sudo -- which needs
           no credential at all, and must not be handed one.
@@ -462,18 +462,18 @@ jobs:
               echo "::error::  ${path}: ${why} -- url ${url:-unknown}, org ${org:-unknown}"
             done <<< "$bad"
             echo "If the org is right, check that the bdh-org-coder App is installed there" >&2
-            echo "(Vault kv/ai/coder/github-app needs an install_<org> field for it)," >&2
+            echo "(OpenBao kv/ai/coder/github-app needs an install_<org> field for it)," >&2
             echo "and that this repo sets the VAULT_ADDR variable." >&2
             exit 1
           fi
           git submodule status -- "${WANT[@]}" | sed 's/^/  /'
           echo "submodule hydration OK"
 
-      # The registry push credential comes from Vault at kv/ci/deploy via the
+      # The registry push credential comes from OpenBao at kv/ci/deploy via the
       # deploy-ci AppRole (bdh-org/home-infra#78/#264), fetched per-run by the
       # runner's own script -- no write-only per-repo GitHub secret to duplicate
       # and rotate across the fleet.
-      - name: Fetch registry push credential from Vault (deploy-ci)
+      - name: Fetch registry push credential from OpenBao (deploy-ci)
         id: vault
         env:
           # Non-secret and defaulted inside the script, so an unset repo variable
@@ -577,7 +577,7 @@ jobs:
     # for a merge push -- exactly when you reach for a re-fire).
     if: ${{ inputs.deploy_command != '' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
     steps:
-      - name: Fetch deploy SSH key from Vault (deploy-ci)
+      - name: Fetch deploy SSH key from OpenBao (deploy-ci)
         id: key
         if: inputs.deploy_ssh_key
         env:
@@ -613,12 +613,12 @@ jobs:
           esac
           if [ "${NEED_KEY:-false}" = "true" ]; then
             if [ -z "${KEY_B64:-}" ]; then
-              echo "::error::deploy_ssh_key is true but Vault returned no key -- check the deploy-ci role and that this repo sets VAULT_ADDR"
+              echo "::error::deploy_ssh_key is true but OpenBao returned no key -- check the deploy-ci role and that this repo sets VAULT_ADDR"
               exit 1
             fi
             DEPLOY_KEY="$(mktemp "${RUNNER_TEMP:-/tmp}/deploy-key-XXXXXX")"
             trap 'rm -f "$DEPLOY_KEY"' EXIT
-            # Stored base64 so the key survives Vault/Actions round-tripping
+            # Stored base64 so the key survives OpenBao/Actions round-tripping
             # intact: -A tolerates the single-line form, and printf adds no
             # trailing newline before the decode (a key with a mangled trailer
             # fails at LOAD, not at connect, which reads like a server-side

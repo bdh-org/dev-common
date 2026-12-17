@@ -65,7 +65,7 @@ claude-prod airflow task-states <dag> '<run_id>'
 claude-prod stamps                         # which script version is INSTALLED, from which sha
 claude-prod wedge-log                      # watchdog recreations
 claude-prod wedge-daemon [container-id]    # why the rootless dockerd stopped
-claude-prod keeper-status                  # Vault token keepers
+claude-prod keeper-status                  # OpenBao token keepers
 ```
 Use `airflow-db`, not `airflow list`: the CLI list hangs for minutes.
 
@@ -74,7 +74,7 @@ Use `airflow-db`, not `airflow list`: the CLI list hangs for minutes.
 
 **Hosts, said right:** **minerva** is prod (never "min"); **twix** is the dev and
 deploy host and the only one with checkouts (`~/dev/...`); **forge** runs CI,
-the timers and roy/brief; **control** runs Vault and the registry. minerva,
+the timers and roy/brief; **control** runs OpenBao and the registry. minerva,
 forge and control have **no** `~/dev` and no git credentials: `cd ~/dev/...`
 there is unrunnable. twix mounts prod data **read-only**; anything that writes
 prod data runs as svc-prod **on minerva**.
@@ -89,7 +89,7 @@ mechanism.
 | Class | Evidence | Typical cause here |
 | --- | --- | --- |
 | **Never ran** | no run / no log line / install stamp older than the fix | paused DAG, `schedule=None`, timer not installed, merged but never delivered to the host, scheduler stopped creating runs |
-| **Ran and failed** | a red run, a non-zero exit, a traceback | expired token (Vault keeper, Schwab weekly), a moved path, a schema drift, a missing sibling checkout |
+| **Ran and failed** | a red run, a non-zero exit, a traceback | expired token (OpenBao keeper, Schwab weekly), a moved path, a schema drift, a missing sibling checkout |
 | **Ran and did nothing** | green run, zero rows written, unchanged output | empty input read as success, a filter that matched nothing, a stale copy treated as valid, a fallback path quietly taken |
 
 The third class is the expensive one: nothing goes red. Prove the work happened
@@ -153,4 +153,4 @@ waiting, on whom, and how it will be verified.
 | fix merged, still broken | `claude-prod stamps` -- was it ever installed? |
 | liveness 502 on twix | `tailscale serve` answering for a dead dockerd (svc-nudl/svc-dev) |
 | "Bad credentials" in an agent run | token expired behind a lock -- do it yourself, don't re-fire |
-| Vault 403 in a DAG | `keeper-status`; the minter token expired |
+| OpenBao 403 in a DAG | `keeper-status`; the minter token expired |

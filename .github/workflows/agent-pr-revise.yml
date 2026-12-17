@@ -17,7 +17,7 @@ name: agent-pr-revise (reusable)
 #
 # Does NOT open a new PR and does NOT auto-merge (a human asked for
 # changes, so they re-review). Identity: pushes ride a per-run bdh-org-coder App
-# installation token (home-infra#91); the Claude OAuth token comes from Vault
+# installation token (home-infra#91); the Claude OAuth token comes from OpenBao
 # (coder-ai). Runs on the shared forge self-hosted runner.
 #
 # A run that pushes NO commit ends RED (dev-common#140): the "Verify the revision
@@ -56,7 +56,7 @@ on:
         description: >
           Gate plumbing flavor; meaningful only when gate_cmd is non-empty.
           "svcdev" (default): deploy+smoke via the claude-dev SSH identity --
-          fetches the claude-dev key from Vault. "dagparse": heller-style
+          fetches the claude-dev key from OpenBao. "dagparse": heller-style
           DagBag-parse -- NO claude-dev key; instead a pre-agent registry docker
           login (persisted credential, the agent never holds REGISTRY_RUNNER_PW)
           and DOCKER_HOST exported for the gate's docker runs (dev-common#116).
@@ -305,13 +305,13 @@ jobs:
               echo "::error::  ${path}: ${why} -- url ${url:-unknown}, org ${org:-unknown}"
             done <<< "$bad"
             echo "If the org is right, check that the bdh-org-coder App is installed there" >&2
-            echo "(Vault kv/ai/coder/github-app needs an install_<org> field for it)." >&2
+            echo "(OpenBao kv/ai/coder/github-app needs an install_<org> field for it)." >&2
             exit 1
           fi
           git submodule status --recursive | sed 's/^/  /'
           echo "submodule hydration OK"
 
-      - name: Fetch Claude OAuth token from Vault (coder-ai)
+      - name: Fetch Claude OAuth token from OpenBao (coder-ai)
         id: vault
         if: steps.pr.outputs.skip != 'true'
         env:
@@ -320,7 +320,7 @@ jobs:
 
       # claude-dev SSH key for the in-turn self-gate (svcdev flavor only -- the
       # dagparse gate never SSHes to the dev tier).
-      - name: Fetch claude-dev SSH key from Vault
+      - name: Fetch claude-dev SSH key from OpenBao
         id: devkey
         if: steps.pr.outputs.skip != 'true' && inputs.gate_cmd != '' && inputs.gate_kind != 'dagparse'
         env:
@@ -334,10 +334,10 @@ jobs:
       # dagparse gate: log in to the registry BEFORE the agent -- the login persists
       # (run-scoped DOCKER_CONFIG, home-infra#154) for the whole job, so the agent's
       # self-gate can pull the plugin image WITHOUT ever holding the credential.
-      # Password from VAULT (kv/ci/deploy via deploy-ci, same as ci-build), NOT a
+      # Password from OPENBAO (kv/ci/deploy via deploy-ci, same as ci-build), NOT a
       # GitHub secret: org secrets resolve EMPTY through a cross-org
       # `secrets: inherit` reusable call (dev-common#118).
-      - name: Fetch registry credential from Vault (deploy-ci)
+      - name: Fetch registry credential from OpenBao (deploy-ci)
         id: regpw
         if: steps.pr.outputs.skip != 'true' && inputs.gate_cmd != '' && inputs.gate_kind == 'dagparse'
         env:
