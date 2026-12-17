@@ -29,7 +29,7 @@ name: agent-pr-review (reusable)
 #     outranks XAI_API_KEY) and no user config or MCP server is ever picked up.
 # The worst a hostile diff can do is steer what the review SAYS.
 #
-# BILLING. XAI_API_KEY from Vault kv/ai/coder/xai-reviewer (field api_key): a
+# BILLING. XAI_API_KEY from OpenBao kv/ai/coder/xai-reviewer (field api_key): a
 # per-token API key on a prepaid xAI balance (the balance is the cap), NOT the
 # SuperGrok subscription, whose consumer terms bar bot access (home-infra#1188).
 #
@@ -217,7 +217,7 @@ jobs:
           PY
           echo "diff: ${bytes} bytes; prompt: $(wc -c < "$RUNNER_TEMP/prompt.md") bytes"
 
-      - name: Fetch the reviewer's xAI API key from Vault (coder-ai)
+      - name: Fetch the reviewer's xAI API key from OpenBao (coder-ai)
         id: xai
         if: steps.pr.outputs.skip != 'true'
         env:

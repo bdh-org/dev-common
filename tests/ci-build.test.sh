@@ -431,8 +431,8 @@ else notok "a deploy_command without \$GITHUB_SHA was turned into a failure" "$O
 # deploy_ssh_key: the cross-host shape. A key that did not arrive must fail
 # before the ssh, whose own error reads like a server-side refusal.
 if deploy 'echo unreachable' true ''; then
-  notok "deploy_ssh_key was true, Vault returned nothing, and the deploy ran anyway"
-else assert_contains "$OUT" "Vault returned no key" "an empty key is refused, naming the cause"; fi
+  notok "deploy_ssh_key was true, OpenBao returned nothing, and the deploy ran anyway"
+else assert_contains "$OUT" "OpenBao returned no key" "an empty key is refused, naming the cause"; fi
 
 printf 'PRIVATE-KEY-BYTES\n' > "$TMP/key.pem"
 KEY_B64="$(openssl base64 -A < "$TMP/key.pem")"

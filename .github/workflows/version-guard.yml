@@ -40,7 +40,7 @@ name: version-guard
 # check in nine consumer repos, and a new job would report under a context none
 # of them requires. The action's header carries that and its reversal trigger.
 #
-# WHERE IT RUNS. forge. It needs no registry, no Vault, no container and no
+# WHERE IT RUNS. forge. It needs no registry, no OpenBao, no container and no
 # submodule -- just the Makefile and the base branch -- so it once ran on
 # ubuntu-latest to stay out of forge's queue (bdh-org/home-infra#426). Hosted
 # minutes are metered at a one-minute floor per job, and this job was 524 of
@@ -68,7 +68,7 @@ jobs:
     # (dev-common#393). The label is a job class that already existed; "heavy" is the name it
     # was introduced under, not a claim about this job. A runner pool without it would queue
     # this job forever with no runner_name: revert this one line to roll back. It needs only
-    # git and bash. Every other job here keeps `forge`: those hold deploy keys, Vault access
+    # git and bash. Every other job here keeps `forge`: those hold deploy keys, OpenBao access
     # or the agent sandbox, which exist only on forge.
     runs-on: [self-hosted, heavy-ci]
     steps:

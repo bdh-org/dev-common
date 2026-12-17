@@ -18,7 +18,7 @@ name: Self-hosted CI
 # The caller repo must set the VAULT_ADDR variable: EVERY submodule here is a
 # cross-repo fetch (`common` is bdh-org/dev-common whoever calls), and
 # GITHUB_TOKEN is scoped to the calling repo alone -- so hydration mints an org
-# App token per submodule org via Vault.
+# App token per submodule org via OpenBao.
 on:
   workflow_call:
     inputs:
@@ -390,7 +390,7 @@ jobs:
               echo "::error::  ${path}: ${why} -- url ${url:-unknown}, org ${org:-unknown}"
             done <<< "$bad"
             echo "If the org is right, check that the bdh-org-coder App is installed there" >&2
-            echo "(Vault kv/ai/coder/github-app needs an install_<org> field for it)," >&2
+            echo "(OpenBao kv/ai/coder/github-app needs an install_<org> field for it)," >&2
             echo "and that this repo sets the VAULT_ADDR variable." >&2
             exit 1
           fi
