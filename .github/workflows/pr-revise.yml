@@ -43,6 +43,7 @@ jobs:
       startsWith(github.event.comment.body, '/revise') &&
       (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) ||
       github.event.comment.user.id == 333881240 ||
+      github.event.comment.user.id == 356252311 ||
       github.event.comment.user.id == 337812394)
     uses: bdh-org/dev-common/.github/workflows/agent-pr-revise.yml@main
     secrets: inherit
