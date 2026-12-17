@@ -115,9 +115,13 @@ on:
           A per-issue `agent-turns:` directive is still the right tool for the rare
           feature-scale issue (hog carried max_turns: 150 in its wrapper for exactly
           that reason); this default is only the floor under it.
+
+          Raised 100 -> 150 (home-infra#2283): 16 or more runs ran out of turns in one
+          day, and each lost run had to be queued again. Lower it if runaway runs,
+          not finished work, start reaching the ceiling.
         type: number
         required: false
-        default: 100
+        default: 150
       model:
         description: >
           Default Claude model for the agent run, and the fallback when an issue asks
