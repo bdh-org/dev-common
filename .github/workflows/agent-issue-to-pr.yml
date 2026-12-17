@@ -771,7 +771,7 @@ jobs:
           # It is NOT named on `agent-deploy`, which auto-merges after the gate: roy
           # reads outside content and must not start a self-merging deploy
           # (bdh-org/dev-common#308).
-          allowed_bots: ${{ github.event.label.name == 'agent-deploy' && 'bdh-org-headful' || 'bdh-org-headful,bdh-org-roy' }}
+          allowed_bots: ${{ github.event.label.name == 'agent-deploy' && 'bdh-org-headful' || 'bdh-org-headful,bdh-org-roy,bdh-org-sweeper' }}
           # Attribute the commit to the App whose token actually made it.
           #
           # The action's DEFAULT bot_id is 41898282, which is `github-actions[bot]` --
