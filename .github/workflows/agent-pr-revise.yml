@@ -91,9 +91,13 @@ on:
           run. Each run reads directives from its own trigger, so a large revision
           must carry its own `agent-turns:` in the /revise comment itself
           (dev-common#131).
+
+          Raised 100 -> 150 (home-infra#2283): 16 or more runs ran out of turns in one
+          day, and each lost run had to be queued again. Lower it if runaway runs,
+          not finished work, start reaching the ceiling.
         type: number
         required: false
-        default: 100
+        default: 150
       model:
         description: >
           Default Claude model for the revision run, and the fallback when a comment
