@@ -105,6 +105,10 @@ jobs:
       - name: The agent's PR is put in front of the automated reviewer
         run: bash tests/agent-review-label.test.sh
 
+      # Where the agent's turns go, as names and counts only (bdh-org/home-infra#2283).
+      - name: The agent's tool counts are printed without command arguments
+        run: bash tests/agent-tool-counts.test.sh
+
       # The agent gate keeps its /agent prefilter and version-guard stays on forge:
       # together they were 2,076 of finzeug's hosted minutes (bdh-org/home-infra#1786).
       - name: The gate and version-guard spend no hosted minutes needlessly
