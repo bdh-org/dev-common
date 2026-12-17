@@ -1230,6 +1230,25 @@ jobs:
           fi
           "$S" "agent/issue-${ISSUE}"
 
+      # Where the turns went (bdh-org/home-infra#2283): the run log holds no transcript.
+      # Names and counts only -- a command or a result could carry a secret.
+      - name: Count the agent's tool calls
+        if: ${{ !cancelled() && steps.agent.outputs.execution_file != '' }}
+        continue-on-error: true
+        env:
+          EXECUTION_FILE: ${{ steps.agent.outputs.execution_file }}
+        run: |
+          jq -r '
+            [.[] | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use")] as $calls
+            | [$calls[] | select(.name == "Bash") | .input.command // ""] as $cmds
+            | def table: group_by(.) | map([length, .[0]]) | sort | reverse | .[] | "\(.[0])\t\(.[1])";
+            "tool calls: \($calls | length)",
+            "Bash calls waiting on CI or sleeping: \([$cmds[] | select(test("(^|[;&|] *)(sleep |gh run |gh pr checks)"))] | length)",
+            "-- by tool", ([$calls[].name] | table),
+            "-- Bash by first word", ([$cmds[] | split("\n")[0] | [splits(" +")] | map(select(test("=") | not)) | .[0] // ""
+              | if test("^[a-z][a-z0-9_.-]{0,20}$") then . else "other" end] | table)
+          ' "$EXECUTION_FILE"
+
       # Authoritative dev-tier gate (post-step) -- re-runs the SAME gate as the final
       # verdict so the PR gets a real commit status regardless of the agent's turns.
       - name: Dev-tier gate (deploy + smoke)
