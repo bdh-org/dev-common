@@ -576,6 +576,10 @@ jobs:
     # (bdh-org/home-infra#140, hit live 2026-07-19 when GitHub created no runs
     # for a merge push -- exactly when you reach for a re-fire).
     if: ${{ inputs.deploy_command != '' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+    # A bound, so a silent connection cannot hold the deploy for GitHub's 6h default (a refdims
+    # deploy sat 2h12m, bdh-org/dev-common#411). 120 = the refdims/hog restart gate's 90 min + the
+    # deploy lock's 5 min + pull and restart, with margin. Raise it with the gate, never below it.
+    timeout-minutes: 120
     steps:
       - name: Fetch deploy SSH key from OpenBao (deploy-ci)
         id: key
@@ -628,6 +632,12 @@ jobs:
             export DEPLOY_KEY
           fi
           echo "deploying $GITHUB_SHA"
+          # Keepalives for any ssh the caller's command runs: without them a connection that goes
+          # silent is never noticed and the job waits forever (bdh-org/dev-common#411). An exported
+          # function reaches `bash -c` below, so no caller edits its deploy_command. Dead after
+          # ~3 min (30s x 6) -> ssh exits 255 -> the deploy fails red and can be re-run.
+          ssh() { command ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 "$@"; }
+          export -f ssh
           # Via the environment, never interpolated into this script: the command
           # is the caller's text, and a `with:` value spliced into YAML would
           # change what this script IS rather than what it runs.

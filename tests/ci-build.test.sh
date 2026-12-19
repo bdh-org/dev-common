@@ -451,6 +451,21 @@ if deploy 'test -z "${DEPLOY_KEY:-}"'; then
   ok "a deploy that needs no key is handed none"
 else notok "\$DEPLOY_KEY was set for a deploy with deploy_ssh_key false" "$OUT"; fi
 
+# A silent ssh connection held a refdims deploy 2h12m (bdh-org/dev-common#411): any
+# ssh the caller's command runs gets keepalives, and the job has a bound.
+mkdir -p "$TMP/stubbin"
+printf '#!/bin/sh\necho "ssh-argv: $*"\n' > "$TMP/stubbin/ssh"; chmod +x "$TMP/stubbin/ssh"
+OLDPATH="$PATH"; PATH="$TMP/stubbin:$PATH"
+if deploy 'ssh -i k deploy@"$DEPLOY_HOST" "refdims $GITHUB_SHA"'; then
+  assert_contains "$OUT" "ssh-argv: -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -i k deploy@minerva refdims deadbeef" \
+    "an ssh in the caller's command gets keepalives, and keeps its own arguments"
+else notok "a deploy command running ssh failed" "$OUT"; fi
+PATH="$OLDPATH"
+timeout_min="$(awk '/^  deploy:/,/^    steps:/' "$WF" | sed -n 's/^    timeout-minutes: *\([0-9]*\).*/\1/p')"
+if [ -n "$timeout_min" ] && [ "$timeout_min" -ge 100 ]; then
+  ok "the deploy job has a bound ($timeout_min min), above the restart gate's 90-min wait"
+else notok "the deploy job's timeout-minutes is '${timeout_min:-absent}': GitHub's 6h default, or below the gate's 90 min"; fi
+
 # The command is taken from the environment rather than interpolated into the
 # step's script: a `with:` value spliced into YAML changes what the script IS.
 deploy_body="$(extract "$WF" Deploy)"
