@@ -9,7 +9,7 @@
 # tidies the `if:` away:
 #   1. the gate keeps a job-level `if:` prefilter on /agent, so a comment that never
 #      mentions the verb starts no runner at all;
-#   2. version-guard's job runs on forge, not a hosted runner;
+#   2. version-guard's job runs on a self-hosted runner, not a hosted one;
 #   3. no other shared workflow names a hosted runner (see the allowlist below).
 #
 # Usage:  bash tests/hosted-minutes.test.sh      (or: make test)
@@ -36,10 +36,10 @@ check "gate is prefiltered on /agent before any runner starts" \
 
 guard="$(job "$GUARD_WF" version-bumped)"
 check "version-guard.yml has its version-bumped job" test -n "$guard"
-# heavy-ci is the label the forge AND twix runners carry (dev-common#393); either way it is a
-# self-hosted runner, which is the point: a hosted runner is billed per minute (home-infra#1786).
-check "version-bumped runs on a self-hosted runner (forge or heavy-ci), not a hosted one" \
-  grep -qE '^    runs-on: \[self-hosted, (forge|heavy-ci)\]$' <<<"$guard"
+# Any self-hosted runner (dev-common#409); a narrower label is fine too. The point is that a
+# hosted runner is billed per minute (home-infra#1786).
+check "version-bumped runs on a self-hosted runner, not a hosted one" \
+  grep -qE '^    runs-on: \[self-hosted(, (forge|heavy-ci))?\]$' <<<"$guard"
 
 # 3. Every other job runs on forge. A hosted runner is allowed only where it is
 #    deliberate and cheap, and each exception is named here with its reason:
