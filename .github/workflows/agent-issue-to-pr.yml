@@ -94,6 +94,9 @@ on:
           (bdh-org/dev-common#314). Empty = `<repo>-ci`, the name every
           self-hosted-ci caller uses. A repo on hosted CI has no such env on forge;
           the agent is then told it cannot run the checks, and says so.
+
+          This is the BASE name: self-hosted-ci builds `<name>-<package key>` and the
+          step below takes the newest complete one (bdh-org/dev-common#413).
         type: string
         required: false
         default: ""
@@ -676,8 +679,23 @@ jobs:
         env:
           CI_ENV: ${{ inputs.ci_env || format('{0}-ci', github.event.repository.name) }}
         run: |
-          p="$HOME/miniforge3/envs/$CI_ENV"
-          if [ -x "$p/bin/python" ] && [ -x "$p/bin/ruff" ]; then
+          # self-hosted-ci names each env by its package list, `<base>-<key12>`, so a
+          # rebuild never mutates an env a run is using (bdh-org/dev-common#413).
+          # The key belongs to that step and is NOT recomputed here -- one home per
+          # rule, and a second copy would drift from it. The newest complete env is
+          # what the last CI run of this repo tested against, which is the closest
+          # thing available to "the env for this branch"; the bare legacy name is
+          # still accepted, for a repo whose CI has not run since #413.
+          p=""
+          for d in $(ls -1dt "$HOME/miniforge3/envs/$CI_ENV" "$HOME/miniforge3/envs/$CI_ENV"-* 2>/dev/null); do
+            # .envhash is written only by a build that ran to completion, so a
+            # half-built env left by a cancelled run is never handed to the agent.
+            if [ -s "$d/.envhash" ] && [ -x "$d/bin/python" ] && [ -x "$d/bin/ruff" ]; then
+              p="$d"
+              break
+            fi
+          done
+          if [ -n "$p" ]; then
             # The checkout's vendored lib/* go into a venv PRIVATE TO THIS RUN, layered
             # on the shared env -- the install self-hosted-ci makes (bdh-org/dev-common#345).
             # Without it the agent tested against whatever lib/* was last installed INTO
@@ -702,11 +720,11 @@ jobs:
             fi
             echo "prefix=$p" >> "$GITHUB_OUTPUT"
             echo "status=ok" >> "$GITHUB_OUTPUT"
-            echo "agent checks run in CI env $CI_ENV: $("$p/bin/python" --version 2>&1), ruff $("$p/bin/ruff" --version 2>&1 | awk '{print $2}')"
+            echo "agent checks run in $p (CI env $CI_ENV): $("$p/bin/python" --version 2>&1), ruff $("$p/bin/ruff" --version 2>&1 | awk '{print $2}')"
           else
             echo "prefix=" >> "$GITHUB_OUTPUT"
             echo "status=missing" >> "$GITHUB_OUTPUT"
-            echo "::notice::no CI env '$CI_ENV' with python+ruff at $p -- the agent cannot lint or test its edits here (hosted-CI repo, or CI never built it); it is told to say so"
+            echo "::notice::no complete CI env '$CI_ENV'(-<key>) with python+ruff under $HOME/miniforge3/envs -- the agent cannot lint or test its edits here (hosted-CI repo, or CI never built it); it is told to say so"
           fi
 
       - name: Install Claude Code (holds the host-wide install lock for this step only)
@@ -824,7 +842,7 @@ jobs:
             `make lint` and `make test` (ignore "No rule to make target" if a repo
             doesn't have one). They run in the repo's CI conda env, exposed to you as
             CONDA_PREFIX (env var AGENT_CI_ENV is `ok`); NEVER `pip install` or `conda
-            install` into it -- CI owns it and rebuilds it in place. If AGENT_CI_ENV is
+            install` into it -- CI owns it and other runs share it. If AGENT_CI_ENV is
             `missing`, there is no env to run them in: say so in your completion comment
             rather than substituting a weaker check silently. Bump the version with
             `make bump-patch` for a fix, refactor, tests or docs, `make bump-minor` for
