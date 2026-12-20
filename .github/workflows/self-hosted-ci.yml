@@ -660,10 +660,11 @@ jobs:
           # than N. The knobs exist for the suite, like ENV_LOCK_WAIT_SECONDS above;
           # nothing sets them in a run.
           #
-          # Disk was #413's reversal trigger and it is not close: the fleet's 11 envs
-          # are 6.6G against 93G free, and conda HARDLINKS from the shared package
-          # cache (numpy/__init__.py in hog-ci carries 9 links), so a repo's second env
-          # costs a fraction of its `du` -- inodes, mostly.
+          # Disk was #413's reversal trigger and it is not close: a repo's env measures
+          # a few hundred MB, and conda HARDLINKS from the shared package cache (a
+          # numpy/__init__.py in one carries 9 links), so a repo's second env costs a
+          # fraction of its `du` -- inodes, mostly. Measured on the runner before
+          # relying on it.
           #
           # The un-keyed env the old scheme left behind ("$CI_ENV" exactly) is a
           # candidate too, so each repo's one legacy env goes once a week passes with
