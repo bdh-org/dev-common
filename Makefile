@@ -1,4 +1,4 @@
-VERSION=0.41.5
+VERSION=0.42.0
 
 # Include our own shared targets
 include make/version.mk
