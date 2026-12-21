@@ -10,16 +10,17 @@
 # carried a ~/.config/ai/xai bind mount and XAI_API_KEY in remoteEnv since
 # bdh-org/devtemplate#39, with nothing installed that reads either one.
 #
-# --- Install route: npm, not `curl | bash` (bdh-org/dev-common#236) ----------
-# xAI documents both. npm is the default here because it needs no access to
-# x.ai / storage.googleapis.com (the vendor's own stated reason for offering
-# it), it does not append to ~/.bashrc behind us, and it does not put a binary
-# named `agent` on PATH -- the shell installer does both of those. The Node
-# feature is present in every Python repo in the fleet, so npm is there.
+# --- Install route: the unified installer (Grok Build 2) ---------------------
+# npm `@xai-official/grok` still ships 1.x only, so a rebuild that used npm
+# landed Grok Build 1 (bdh-org/dev-common#415). Grok Build 2 is the unified
+# CLI: `grok --version` starts with `2.`, and xAI's documented install is
+# `curl -fsSL https://x.ai/cli/unified/install.sh | bash`. That installer
+# checks the download against its published sha256, writes `grok` into
+# ~/.local/bin, and replaces a stock 1.x `grok` already sitting there.
 #
-# `GROK_INSTALL=curl` selects the vendor's shell installer instead, for a
-# container without npm. That path is UNVERIFIED from here: it was written from
-# a reading of the published installer, not from a run of it.
+# An existing 2.x install is left alone. An existing 1.x install is replaced:
+# treating any `grok` on PATH as done would keep every already-built container
+# on 1.x across rebuilds.
 #
 # --- Auth: API key, container-local state ------------------------------------
 # ~/.grok is deliberately NOT bind-mounted from the host. Sharing one state tree
@@ -42,46 +43,60 @@
 
 set -euo pipefail
 
-GROK_INSTALL="${GROK_INSTALL:-npm}"                    # npm | curl | skip
-GROK_NPM_PKG="${GROK_NPM_PKG:-@xai-official/grok}"
-GROK_INSTALL_SH="${GROK_INSTALL_SH:-https://x.ai/cli/install.sh}"
+GROK_INSTALL="${GROK_INSTALL:-curl}"                    # curl | skip
+GROK_INSTALL_SH="${GROK_INSTALL_SH:-https://x.ai/cli/unified/install.sh}"
 
 # Canonical key file, matching the bind mount in devcontainer.json. Hard-coded
 # rather than overridable: the bashrc block below has to name the same path, and
 # it is written literally so it resolves at shell start, not at setup time.
 _grok_key_file="$HOME/.config/ai/xai/xai.json"
-# Both install routes end up here: npm --prefix puts its trampoline in
-# ~/.local/bin, and the shell installer symlinks into the first PATH dir it
-# finds writable, which is the same one. setup-base.sh already has it on PATH.
+# The unified installer links grok into ~/.local/bin. setup-base.sh already
+# has that directory on PATH for interactive shells; postCreate may not, so
+# look here first rather than trusting `command -v grok`.
 _grok_bin="$HOME/.local/bin/grok"
 
 echo "==> Setting up Grok Build CLI..."
 
 _grok_state=""
 
-if command -v grok >/dev/null 2>&1; then
-  _grok_state="ok"
-  echo "    Grok CLI already installed"
-elif [ "$GROK_INSTALL" = "skip" ]; then
+# Prints the version token from `grok --version` (`2.0.25`, `1.0.116`, ...).
+_grok_version_token() {
+  "$1" --version 2>/dev/null | awk 'NR==1 { print $2; exit }'
+}
+
+_grok_is_v2() {
+  local token
+  token="$(_grok_version_token "$1" || true)"
+  case "$token" in
+    2.*) return 0 ;;
+    *)   return 1 ;;
+  esac
+}
+
+_grok_resolve() {
+  if [ -x "$_grok_bin" ]; then
+    printf '%s' "$_grok_bin"
+  elif command -v grok >/dev/null 2>&1; then
+    command -v grok
+  fi
+}
+
+_grok_existing="$(_grok_resolve || true)"
+
+if [ "$GROK_INSTALL" = "skip" ]; then
   _grok_state="skipped"
   echo "    GROK_INSTALL=skip -- Grok CLI NOT installed (asked not to)"
-elif [ "$GROK_INSTALL" = "npm" ]; then
-  if ! command -v npm >/dev/null 2>&1; then
-    _grok_state="failed"
-    echo "    WARN: npm not found, so the Grok CLI is NOT installed." >&2
-    echo "          Add the Node feature to devcontainer.json, or set" >&2
-    echo "          GROK_INSTALL=curl to use xAI's shell installer." >&2
-  # --prefix pins where this lands. Without it the target is whichever npm wins
-  # on PATH -- conda's inside the python env, nvm's otherwise -- so the CLI
-  # would move between containers and vanish when the conda env is rebuilt.
-  elif npm install -g --prefix "$HOME/.local" "$GROK_NPM_PKG"; then
-    _grok_state="ok"
-  else
-    _grok_state="failed"
-    echo "    WARN: npm install of $GROK_NPM_PKG failed; grok is NOT installed." >&2
-  fi
+elif [ -n "$_grok_existing" ] && _grok_is_v2 "$_grok_existing"; then
+  _grok_state="ok"
+  echo "    Grok CLI already installed"
 elif [ "$GROK_INSTALL" = "curl" ]; then
-  if curl -fsSL "$GROK_INSTALL_SH" | bash; then
+  if [ -n "$_grok_existing" ]; then
+    echo "    replacing Grok $(_grok_version_token "$_grok_existing" || echo unknown) with Grok Build 2"
+  fi
+  if ! command -v curl >/dev/null 2>&1; then
+    _grok_state="failed"
+    echo "    WARN: curl not found, so Grok Build 2 is NOT installed." >&2
+  elif curl -fsSL "$GROK_INSTALL_SH" | bash; then
     _grok_state="ok"
   else
     _grok_state="failed"
@@ -89,7 +104,7 @@ elif [ "$GROK_INSTALL" = "curl" ]; then
   fi
 else
   _grok_state="failed"
-  echo "    WARN: GROK_INSTALL='$GROK_INSTALL' is not npm, curl or skip;" >&2
+  echo "    WARN: GROK_INSTALL='$GROK_INSTALL' is not curl or skip;" >&2
   echo "          nothing was installed." >&2
 fi
 
@@ -128,14 +143,18 @@ fi
 # -----------------------------------------------------------------------------
 # Verify, and say which credential the container will actually use
 # -----------------------------------------------------------------------------
-# `grok --version` is not decoration: the npm package ships a Node trampoline
-# that unpacks the real binary into ~/.grok/bin on first run, so this both
-# proves the install and pays that cost now rather than mid-session.
+# `grok --version` is not decoration: it proves the binary runs, and a version
+# that does not start with `2.` is still Grok Build 1, which this setup no
+# longer wants.
 if [ "$_grok_state" = "ok" ]; then
-  _grok_cmd="$_grok_bin"
-  command -v "$_grok_cmd" >/dev/null 2>&1 || _grok_cmd="$(command -v grok || true)"
+  _grok_cmd="$(_grok_resolve || true)"
   if [ -n "$_grok_cmd" ] && _grok_version="$("$_grok_cmd" --version 2>&1)"; then
     echo "    $_grok_version  ($_grok_cmd)"
+    if ! _grok_is_v2 "$_grok_cmd"; then
+      _grok_state="failed"
+      echo "    WARN: grok ran but is not Grok Build 2; treat it as NOT" >&2
+      echo "          installed: $_grok_version" >&2
+    fi
   else
     _grok_state="failed"
     echo "    WARN: grok is installed but would not run; treat it as NOT" >&2

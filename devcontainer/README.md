@@ -88,20 +88,20 @@ Claude Code CLI setup:
 
 Grok Build CLI setup (xAI's coding agent, command `grok`):
 
-- Installs it with `npm install -g --prefix "$HOME/.local"`, so it lands in
-  `~/.local/bin` — already on PATH from `setup-base.sh` — rather than in
-  whichever global prefix the first `npm` on PATH happens to own
+- Installs Grok Build 2 with xAI's unified installer
+  (`curl -fsSL https://x.ai/cli/unified/install.sh | bash`), which writes
+  `grok` into `~/.local/bin`. npm `@xai-official/grok` still ships 1.x only,
+  so it is not used (bdh-org/dev-common#415)
+- Leaves an existing 2.x install alone, and replaces a leftover 1.x `grok`
 - Appends a marker-guarded `~/.bashrc` block exporting `XAI_API_KEY` from the
   mounted `~/.config/ai/xai/xai.json`, unless the environment already carries
   one. `${localEnv:XAI_API_KEY}` in `remoteEnv` is empty unless the host
   exports it, so the file is the credential that actually exists
 - Runs `grok --version` and reports which credential the container will use,
-  naming the miss when there is none
+  naming the miss when there is none. A version that does not start with `2.`
+  is treated as not installed
 
-`GROK_INSTALL` selects the route: `npm` (default), `curl` for xAI's shell
-installer where npm is absent, or `skip`. npm is the default because it needs
-no access to `x.ai`, does not append to `~/.bashrc` behind us, and does not put
-a binary named `agent` on PATH — the shell installer does both of those.
+`GROK_INSTALL` selects the route: `curl` (default) or `skip`.
 
 **`~/.grok` is container-local, on purpose.** Bind-mounting one state tree into
 every container is what corrupted `~/.claude.json`, and this one also holds a
