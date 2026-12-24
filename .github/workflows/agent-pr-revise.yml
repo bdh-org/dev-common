@@ -678,6 +678,13 @@ jobs:
         with:
           claude_code_oauth_token: ${{ steps.vault.outputs.oauth_token }}
           github_token: ${{ steps.coder_agent.outputs.coder_token }}
+          # The action denies make/python/pytest on a PR whose author "is not confirmed to
+          # have write access", and a session App bot is not one (finzeug/ferret#176: every
+          # /revise on a sweeper-authored PR could run no check). This job only ever revises
+          # an open SAME-REPO PR (the resolve step above skips forks) at a trusted
+          # commenter's request, so the branch is one someone with push access made, and the
+          # protection does not apply.
+          restrict_untrusted_prs: "false"
           # Skip the action's own install -- it would run inside this long step,
           # outside any lock (bdh-org/home-infra#881).
           path_to_claude_code_executable: ${{ steps.claude_cli.outputs.path }}
