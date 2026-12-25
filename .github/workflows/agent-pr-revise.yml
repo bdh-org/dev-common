@@ -30,7 +30,7 @@ name: agent-pr-revise (reusable)
 # code block (dev-common#131):
 #
 #   agent-model: sonnet     # opus | sonnet | haiku, or the full model id
-#   agent-turns: 120        # clamped to [10, 200]
+#   agent-turns: 120        # clamped to [10, 300]
 #
 # A column-0 `agent-<word>:` key that is NOT one of those warns and names the nearest
 # one (`agent-tuns:` -> "did you mean agent-turns?") instead of being dropped in
@@ -369,7 +369,7 @@ jobs:
       #   agent-model: sonnet
       #   agent-turns: 120
       # The comment steers model choice and spend, so nothing passes through: the
-      # model must match an allowlist and the turn budget is clamped to [10, 200].
+      # model must match an allowlist and the turn budget is clamped to [10, 300].
       # Anything unrecognised warns and falls back to the workflow default rather
       # than failing the run, so an absent or malformed directive behaves exactly as
       # before. The body arrives via env, not `${{ }}`, which would splice comment
@@ -395,7 +395,7 @@ jobs:
           # With `set -eu` alone the pipeline exits 0. Do not "harden" this.
           set -eu
           MIN_TURNS=10
-          MAX_TURNS=200
+          MAX_TURNS=300
 
           # One directive out of the body: anchored at COLUMN 0, case-insensitive,
           # first match wins. Fenced code blocks are stripped, and the column-0
