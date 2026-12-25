@@ -35,7 +35,7 @@ name: agent-issue-to-pr (reusable)
 # their own lines, unindented and outside any code block (dev-common#131):
 #
 #   agent-model: sonnet     # opus | sonnet | haiku, or the full model id
-#   agent-turns: 120        # clamped to [10, 200]
+#   agent-turns: 120        # clamped to [10, 300]
 #
 # WHERE they are read from follows the trigger (dev-common#143): the `/agent` comment
 # that started the run, or the issue body on the label path. Only the triggering
@@ -119,12 +119,14 @@ on:
           feature-scale issue (hog carried max_turns: 150 in its wrapper for exactly
           that reason); this default is only the floor under it.
 
-          Raised 100 -> 150 (home-infra#2283): 16 or more runs ran out of turns in one
-          day, and each lost run had to be queued again. Lower it if runaway runs,
-          not finished work, start reaching the ceiling.
+          Raised 100 -> 150 (home-infra#2283), then 150 -> 250 (dev-common#418):
+          successful refdims runs used up to 148 of 150, and a third of runs died at
+          the ceiling and had to be repeated. 150 turns take 24-35 minutes, so 250
+          stays inside the job's 90. Lower it if runaway runs, not finished work, reach
+          the ceiling, or runs start ending at the 90-minute limit.
         type: number
         required: false
-        default: 150
+        default: 250
       model:
         description: >
           Default Claude model for the agent run, and the fallback when an issue asks
@@ -425,7 +427,7 @@ jobs:
       #
       # That text is an INPUT that steers model choice and spend, so it is never
       # passed through: the model must match an allowlist and the turn budget is
-      # clamped to [10, 200]. Anything unrecognised warns and falls back to the
+      # clamped to [10, 300]. Anything unrecognised warns and falls back to the
       # workflow default rather than failing the run -- an absent or malformed
       # directive is byte-for-byte the previous behaviour. It reaches the script
       # through env, not `${{ }}`, which would splice issue/comment text into the
@@ -456,7 +458,7 @@ jobs:
           # With `set -eu` alone the pipeline exits 0. Do not "harden" this.
           set -eu
           MIN_TURNS=10
-          MAX_TURNS=200
+          MAX_TURNS=300
 
           # Directives come from the `/agent` comment that started this run, or
           # from the issue body when a label started it -- never both, so a
