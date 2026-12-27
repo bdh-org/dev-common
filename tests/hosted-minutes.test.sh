@@ -9,7 +9,8 @@
 # tidies the `if:` away:
 #   1. the gate keeps a job-level `if:` prefilter on /agent, so a comment that never
 #      mentions the verb starts no runner at all;
-#   2. version-guard's job runs on a self-hosted runner, not a hosted one;
+#   2. the gate and version-guard run on a self-hosted runner, not a hosted one
+#      (the gate since bdh-org/home-infra#1793);
 #   3. no other shared workflow names a hosted runner (see the allowlist below).
 #
 # Usage:  bash tests/hosted-minutes.test.sh      (or: make test)
@@ -34,6 +35,9 @@ check "agent-issue-to-pr.yml has a gate job" test -n "$gate"
 check "gate is prefiltered on /agent before any runner starts" \
   grep -qF "if: github.event_name != 'issue_comment' || contains(github.event.comment.body, '/agent')" <<<"$gate"
 
+check "gate runs on any self-hosted runner, not a hosted one" \
+  grep -qE '^    runs-on: \[self-hosted\]$' <<<"$gate"
+
 guard="$(job "$GUARD_WF" version-bumped)"
 check "version-guard.yml has its version-bumped job" test -n "$guard"
 # Any self-hosted runner (dev-common#409); a narrower label is fine too. The point is that a
@@ -43,14 +47,11 @@ check "version-bumped runs on a self-hosted runner, not a hosted one" \
 
 # 3. Every other job runs on forge. A hosted runner is allowed only where it is
 #    deliberate and cheap, and each exception is named here with its reason:
-#      agent-issue-to-pr.yml  the gate: no runner for most comments (prefilter
-#                             above), and a forge slot per comment would queue
-#                             every issue comment with deploys (home-infra#426)
 #      shell-tests.yml        dev-common's own tests; dev-common is PUBLIC, and
 #                             hosted minutes on a public repo are free
 #    Any other `ubuntu-latest` is a reusable that every private repo calling it
 #    pays for (bdh-org/home-infra#1786).
-allowed="agent-issue-to-pr.yml shell-tests.yml"
+allowed="shell-tests.yml"
 for wf in "$REPO_ROOT"/.github/workflows/*.yml; do
   name="$(basename "$wf")"
   case " $allowed " in *" $name "*) continue ;; esac
