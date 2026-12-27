@@ -1187,6 +1187,7 @@ jobs:
       # the outcome should still reach the issue. Skipped only when the agent never ran at
       # all (OpenBao/checkout failure upstream).
       - name: Report the run's outcome (PR check + issue comment)
+        id: report
         # `|| failure()` is load-bearing, and its absence cost six days once.
         #
         # A step that never ran reports `skipped`, and a step is skipped when an
@@ -1248,7 +1249,14 @@ jobs:
             echo "::error::${S} is not installed on this runner. It ships from home-infra: run \`make forge-gate-redeploy\` there (the script is in GATE_SCRIPTS). Refusing to report on a deliverable this step could not check."
             exit 1
           fi
-          "$S" "agent/issue-${ISSUE}"
+          set -o pipefail    # the pipe must not hide the reporter's exit code
+          LOG="${RUNNER_TEMP}/agent-report-outcome.log"
+          "$S" "agent/issue-${ISSUE}" | tee "$LOG"
+          # Nothing was pushed, so the gate and the auto-merge below have no branch to act on
+          # (bdh-org/dev-common#420).
+          if grep -q '^agent-report-outcome: NO-WORK' "$LOG"; then
+            echo "no_work=true" >> "$GITHUB_OUTPUT"
+          fi
 
       # Where the turns went (bdh-org/home-infra#2283): the run log holds no transcript.
       # Names and counts only -- a command or a result could carry a secret.
@@ -1272,7 +1280,7 @@ jobs:
       # Authoritative dev-tier gate (post-step) -- re-runs the SAME gate as the final
       # verdict so the PR gets a real commit status regardless of the agent's turns.
       - name: Dev-tier gate (deploy + smoke)
-        if: inputs.gate_cmd != ''
+        if: inputs.gate_cmd != '' && steps.report.outputs.no_work != 'true'
         env:
           CLAUDE_DEV_SSH: ${{ vars.CLAUDE_DEV_SSH }}
           GH_TOKEN: ${{ github.token }}
@@ -1290,7 +1298,7 @@ jobs:
       # starts a run, it does not grant the deploy trust tier. Ask for that with the
       # agent-deploy label, as before.
       - name: Auto-merge on green gate (agent-deploy)
-        if: github.event.label.name == 'agent-deploy' && inputs.gate_cmd != ''
+        if: github.event.label.name == 'agent-deploy' && inputs.gate_cmd != '' && steps.report.outputs.no_work != 'true'
         env:
           GH_TOKEN: ${{ steps.coder_post.outputs.coder_token || steps.coder_agent.outputs.coder_token || steps.coder.outputs.coder_token }}
           # Empty falls through to agent-automerge.sh's default denylist (":-").
