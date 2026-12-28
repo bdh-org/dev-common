@@ -371,6 +371,24 @@ jobs:
             mint "$org" || echo "::warning::could not mint a ${org} token -- falling back to the checkout credential"
           done
 
+          # A submodule's git folder whose HEAD names no commit it holds, left by an
+          # interrupted clone or fetch, stops `submodule update` on every later run
+          # (bdh-org/dev-common#423). Remove it so the update clones it again. The
+          # reasoning is beside the same code in self-hosted-ci.yml.
+          sm_drop_broken() { # submodule-path
+            local name mod
+            name="$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' \
+              | awk -v p="$1" '$2 == p {sub(/^submodule\./, "", $1); sub(/\.path$/, "", $1); print $1; exit}')"
+            [ -n "$name" ] || return 0
+            mod="$(git rev-parse --absolute-git-dir)/modules/$name"
+            [ -e "$mod" ] || [ -e "$1/.git" ] || return 0
+            git --git-dir="$mod" rev-parse -q --verify 'HEAD^{commit}' >/dev/null 2>&1 && return 0
+            echo "removing a broken submodule checkout, to clone it again: $1"
+            rm -rf -- "$mod" "$1"
+            mkdir -p -- "$1"
+          }
+          for p in "${WANT[@]}"; do sm_drop_broken "$p"; done
+
           # --force is LOAD-BEARING (bdh-org/dev-common#176). Without it, `submodule
           # update --init` is a NO-OP whenever the module HEAD already equals the pin --
           # it never looks at the working tree. On this persistent runner an earlier job

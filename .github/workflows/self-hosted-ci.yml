@@ -300,6 +300,27 @@ jobs:
             mint "$org" || echo "::warning::could not mint a ${org} token -- falling back to the checkout credential"
           done
 
+          # An interrupted clone or fetch can leave a submodule's git folder on this
+          # persistent runner with a HEAD that names no commit it holds. `submodule
+          # update` stops there ("Unable to find current revision") and never repairs
+          # it, so every later run on the runner fails (dev-common#423). Remove that
+          # folder and the checkout; the update below clones it again. Ask the git
+          # folder by its own path: from inside a broken submodule, git finds the
+          # superproject instead and answers for that. Same code in ci-build.yml.
+          sm_drop_broken() { # submodule-path
+            local name mod
+            name="$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' \
+              | awk -v p="$1" '$2 == p {sub(/^submodule\./, "", $1); sub(/\.path$/, "", $1); print $1; exit}')"
+            [ -n "$name" ] || return 0
+            mod="$(git rev-parse --absolute-git-dir)/modules/$name"
+            [ -e "$mod" ] || [ -e "$1/.git" ] || return 0
+            git --git-dir="$mod" rev-parse -q --verify 'HEAD^{commit}' >/dev/null 2>&1 && return 0
+            echo "removing a broken submodule checkout, to clone it again: $1"
+            rm -rf -- "$mod" "$1"
+            mkdir -p -- "$1"
+          }
+          for p in "${WANT[@]}"; do sm_drop_broken "$p"; done
+
           # --force is LOAD-BEARING (dev-common#176). Without it, `submodule update --init`
           # is a NO-OP whenever the module HEAD already equals the pin -- it never looks at
           # the working tree. On this persistent runner an earlier job can leave a submodule
