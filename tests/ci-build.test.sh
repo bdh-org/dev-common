@@ -521,6 +521,20 @@ else
   sed 's/^/         /' "$TMP/sweepdrift.diff"
 fi
 
+# tests/ci-submodules.test.sh runs the repair for real; this copy must match it.
+CASE="broken submodule repair"
+repair() { # script -> the function and its call (comments and blanks dropped)
+  awk '/^sm_drop_broken\(\)/ { ins = 1 } ins { print } ins && /^for p in/ { exit }' "$1" \
+    | grep -vE '^[[:space:]]*(#|$)'
+}
+if [ -n "$(repair "$TMP/hydrate.sh")" ] &&
+   [ "$(repair "$TMP/peer-ci.sh")" = "$(repair "$TMP/hydrate.sh")" ]; then
+  ok "sm_drop_broken is identical to self-hosted-ci.yml's (dev-common#423)"
+else
+  notok "sm_drop_broken is missing or has drifted from self-hosted-ci.yml's (dev-common#423)"
+fi
+CASE="recursive sweep"
+
 hydrate_body="$(cat "$TMP/hydrate.sh")"
 assert_contains "$hydrate_body" 'submodule status --recursive' \
   "the sweep's path list is RECURSIVE -- non-recursive status is what hid dev-common#306"

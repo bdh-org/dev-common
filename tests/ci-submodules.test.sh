@@ -364,6 +364,25 @@ else
   assert_contains "$OUT" "EMPTY" "if it cannot restore it, it says the tree is empty"
 fi
 
+CASE="e2e: a submodule whose HEAD names no commit"
+# dev-common#423: an interrupted clone or fetch on a persistent runner. Plain
+# `submodule update --init --force` fails on it every time.
+git clone -q "$TMP/remotes/empties.git" "$TMP/co-broken"
+git -C "$TMP/co-broken" submodule update --init >/dev/null 2>&1
+broken_mod="$TMP/co-broken/.git/modules/lib/ratecraft"
+rm -f "$broken_mod/packed-refs"; rm -rf "$broken_mod/refs/heads" "$broken_mod/objects"
+mkdir -p "$broken_mod/refs/heads" "$broken_mod/objects"
+echo "ref: refs/heads/main" > "$broken_mod/HEAD"
+find "$TMP/co-broken/lib/ratecraft" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+assert_contains "$(git -C "$TMP/co-broken" submodule update --init --force -- lib/ratecraft 2>&1)" \
+  "Unable to find current revision" "fixture reproduces the runner's error"
+if run_hydrate "$TMP/co-broken" "lib/ratecraft"; then ok "hydration repairs it"
+else notok "hydration failed:"; printf '%s\n' "$OUT" | sed 's/^/         /'; fi
+if [ -f "$TMP/co-broken/lib/ratecraft/file" ]; then ok "and the submodule is populated again"
+else notok "lib/ratecraft is still empty"; fi
+assert_contains "$OUT" "to clone it again: lib/ratecraft" "the log names the submodule it removed"
+assert_absent "$OUT" "to clone it again: common" "and a healthy submodule is left alone"
+
 CASE="e2e: a nested submodule inside a KEPT path"
 # bdh-org/dev-common#306, and heller#356 one level down. `common` is always in
 # this workflow's keep list and <stack>-stack-common nests dev-common again as
