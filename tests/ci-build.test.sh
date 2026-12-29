@@ -283,8 +283,8 @@ ctx="$TMP/ctx"; mkdir -p "$ctx/apache"
 printf 'VERSION=1.2.3\n' > "$ctx/Makefile"
 
 if build "$ctx"; then
-  assert_eq "build -f Dockerfile -t registry.home.arpa/roy:deadbeef ." "$ARGV" \
-    "a plain build tags the SHA and nothing else"
+  assert_eq "build -f Dockerfile --label arpa.home.version=1.2.3 -t registry.home.arpa/roy:deadbeef ." "$ARGV" \
+    "a plain build tags the SHA and nothing else, and labels the Makefile's VERSION"
 else notok "the build step failed on a plain repo" "$OUT"; fi
 
 if build "$ctx" apache/Dockerfile; then
@@ -318,6 +318,9 @@ noversion="$TMP/noversion"; mkdir -p "$noversion"; : > "$noversion/Dockerfile"
 if build "$noversion" Dockerfile 'X=${VERSION}'; then
   notok "\${VERSION} with no VERSION in the Makefile silently baked an empty version"
 else assert_contains "$OUT" "no VERSION line" "\${VERSION} with nothing to substitute is refused"; fi
+if build "$noversion"; then
+  assert_absent "$ARGV" "arpa.home.version" "a repo with no VERSION gets no version label"
+else notok "the build step failed on a repo with no VERSION" "$OUT"; fi
 
 if build "$TMP/ctx" missing/Dockerfile; then
   notok "a missing Dockerfile was handed to docker instead of being named here"
