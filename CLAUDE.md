@@ -111,7 +111,9 @@ Anything delivered by `rsync`, `make` or a provisioner is inert until run.
 typed on the prod host (bdh-org/dev-common#367): dry-run task first, same pool as the regular
 writer, so it keeps review, lock and run log. Hand over the DAG's name; it stays off the session
 allowlist because origination is the operator's (bdh-org/home-infra#1584). Unless Airflow itself
-is broken.
+is broken. The PR that adds a one-time DAG or script also files its removal issue, naming every file
+to delete and blocked by the issue that runs it, so the cleanup is released when the run is done
+(bdh-org/home-infra#2596: six finished scripts nobody was told to delete).
 
 ### …but a comment does NOT retire the body
 **When the remaining action changes, EDIT THE BODY** to carry only what is left: it outranks its
