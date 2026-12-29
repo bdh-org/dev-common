@@ -25,10 +25,6 @@ permissions:
   statuses: write        # gate commit status (unused here; harmless)
   id-token: write        # claude-code-action mints a GitHub OIDC token
 
-concurrency:
-  group: agent-revise-${{ github.event.issue.number }}
-  cancel-in-progress: false
-
 jobs:
   revise:
     # PR comments only, starting with `/revise`, from a trusted author. The prefix
@@ -45,5 +41,10 @@ jobs:
       github.event.comment.user.id == 333881240 ||
       github.event.comment.user.id == 356252311 ||
       github.event.comment.user.id == 337812394)
+    # Under the job, below its `if:`: a comment the filter skips never joins the group,
+    # so it cannot replace a waiting /revise (bdh-org/home-infra#2629).
+    concurrency:
+      group: agent-revise-${{ github.event.issue.number }}
+      cancel-in-progress: false
     uses: bdh-org/dev-common/.github/workflows/agent-pr-revise.yml@main
     secrets: inherit
