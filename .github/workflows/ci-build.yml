@@ -558,6 +558,12 @@ jobs:
             args+=(--label "arpa.home.compose-stub-b64=$(base64 -w0 docker-compose.stub.yml)")
             echo "label arpa.home.compose-stub-b64 ($(wc -c < docker-compose.stub.yml) bytes of stub)"
           fi
+          # The version travels in the image too, so the deploy can record which version it
+          # shipped (home-infra#2578). Our own label name, not org.opencontainers.image.version:
+          # base images set that one, and an image would inherit the base's version.
+          if [ -n "$VERSION" ]; then
+            args+=(--label "arpa.home.version=$VERSION")
+          fi
           docker build -f "$DOCKERFILE" ${args[@]+"${args[@]}"} -t "$IMAGE:$GITHUB_SHA" .
 
       - name: Push
