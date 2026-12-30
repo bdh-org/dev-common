@@ -118,6 +118,21 @@ place PATH is set. A non-interactive script that needs the key should read
 Gated by `tests/setup-grok.test.sh` on every PR; run `make test` before
 changing it.
 
+### claude-rc.sh
+
+Keeps `claude remote-control` running in the container, so sessions can be
+driven from the Claude apps. Not sourced by `setup.sh`: a repo opts in from
+`devcontainer.json`, which runs it on every `make dc-up`:
+
+```json
+"postStartCommand": "bash common/devcontainer/claude-rc.sh --local start || echo 'Remote Control did NOT start'"
+```
+
+After each rebuild, run `common/devcontainer/claude-rc.sh setup` once from the
+host, answer yes to both prompts and press Ctrl+C, then run it with `restart`.
+It starts sessions with `bypassPermissions`; set `PERMISSION_MODE` to change
+that. `claude-rc.sh help` lists the other commands and settings.
+
 ### setup-claude-identity.sh
 
 Points `~/.gitconfig` and `~/.config/gh` at the host-managed identity tree
