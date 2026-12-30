@@ -125,7 +125,7 @@ driven from the Claude apps. Not sourced by `setup.sh`: a repo opts in from
 `devcontainer.json`, which runs it on every `make dc-up`:
 
 ```json
-"postStartCommand": "bash common/devcontainer/claude-rc.sh start"
+"postStartCommand": "bash common/devcontainer/claude-rc.sh --local start || echo 'Remote Control did NOT start'"
 ```
 
 After each rebuild, run `common/devcontainer/claude-rc.sh setup` once from the

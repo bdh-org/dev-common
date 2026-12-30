@@ -4,7 +4,7 @@
 # can be driven from the Claude apps (home-infra#1375, dev-common#431).
 #
 # To start it with the container, add to .devcontainer/devcontainer.json:
-#   "postStartCommand": "bash common/devcontainer/claude-rc.sh start"
+#   "postStartCommand": "bash common/devcontainer/claude-rc.sh --local start || echo 'Remote Control did NOT start'"
 #
 # Two ways to run it, both from the repo it is vendored in as common/:
 #   Host mode: on the machine running the container; it uses `docker exec`.
