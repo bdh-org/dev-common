@@ -926,4 +926,7 @@ jobs:
             export "$line"
             echo "test env: ${line%%=*}"
           done <<< "${TEST_ENV:-}"
-          python -m pytest -vv "${{ inputs.test-path }}"
+          rc=0; python -m pytest -vv "${{ inputs.test-path }}" || rc=$?
+          # 137 = the kernel killed it: forge's runners share one memory limit (finzeug/slingshot#1062).
+          [ "$rc" -ne 137 ] || echo "::error::The suite was KILLED partway, almost certainly for memory, not stopped by a failing test. Re-run it."
+          exit "$rc"
