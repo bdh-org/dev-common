@@ -162,6 +162,11 @@ jobs:
       - name: setup-grok.sh
         run: bash tests/setup-grok.test.sh
 
+      # Starts Remote Control in a repo's devcontainer. It must never replace a session
+      # it did not create, which would end every session under it (dev-common#431).
+      - name: claude-rc.sh
+        run: bash tests/claude-rc.test.sh
+
       # Extracts the hydration step out of the agent workflows and runs it for
       # real against throwaway local repos -- so the script that decides whether
       # the headless agent sees a complete checkout is no longer reachable only
