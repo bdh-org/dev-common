@@ -28,7 +28,13 @@ conda install -y --file "$COMMON_DIR/base-conda-packages.txt"
 # -----------------------------------------------------------------------------
 if [ -n "$PROJECT_PACKAGES" ] && [ -f "$PROJECT_PACKAGES" ]; then
   echo "==> Installing project conda packages from $PROJECT_PACKAGES..."
-  conda install -y --file "$PROJECT_PACKAGES"
+  # conda holds the base packages above at their installed versions, which a
+  # project's own packages can conflict with (pytorch-gpu does). --update-deps
+  # lets it move them (bdh-org/dev-common#433).
+  if ! conda install -y --file "$PROJECT_PACKAGES"; then
+    echo "==> Retrying, letting conda change the base packages' versions..."
+    conda install -y --update-deps --file "$PROJECT_PACKAGES"
+  fi
 fi
 
 # -----------------------------------------------------------------------------
